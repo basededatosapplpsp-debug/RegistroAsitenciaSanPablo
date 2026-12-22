@@ -22258,8 +22258,9 @@ async function notasSyncPendientes_({ silent = true } = {}) {
             );
 
         for (const item of items) {
-
             try {
+                const vigente = await notasIdbGet_(NOTAS_IDB_QUEUE, item.id);
+                if (!vigente || vigente.ts !== item.ts) continue;
 
                 const payload = item?.payload;
 
@@ -22487,7 +22488,13 @@ if (
                 // marcar como no pendiente
                 // ====================================================
 
-                const cacheKey =
+                                const nuevo = await notasIdbGet_(NOTAS_IDB_QUEUE, item.id);
+                if (nuevo && nuevo.ts !== item.ts) {
+                    // Hubo cambios durante el envío: quedan en cola
+                    setTimeout(() => notasSyncPendientes_({ silent: true }), 1500);
+                    continue;
+                }
+const cacheKey =
                     notasPayloadCacheKey_(
                         payload
                     );
@@ -22538,7 +22545,8 @@ if (
         }
     );
 
-    await notasIdbPut_(
+    const actual = await notasIdbGet_(NOTAS_IDB_QUEUE, item.id);
+    if (actual && actual.ts === item.ts) await notasIdbPut_(
         NOTAS_IDB_QUEUE,
         {
             ...item,
@@ -22901,9 +22909,10 @@ function notasProgramarAutoGuardado_() {
                     silent: true
                 });
 
-                notasSetHint_(
-                    "Autoguardado local ✅ Sincronizado."
-                );
+                const quedaPendiente = await notasIdbGet_(NOTAS_IDB_QUEUE, planillaProgramadaKey);
+                notasSetHint_(quedaPendiente
+                    ? "Autoguardado local ✅ Pendiente por sincronizar."
+                    : "Autoguardado local ✅ Sincronizado.");
 
             } else {
 
@@ -23143,6 +23152,24 @@ try {
     // reemplazarla por una planilla nueva/vacía solo porque estamos
     // offline.
     // ============================================================
+
+    // Con cambios sin sincronizar, la copia local es la buena
+    if (planillaTieneCambiosPendientes) {
+        const enCola = await notasIdbGet_(NOTAS_IDB_QUEUE, cacheKey);
+        if (requestId !== __notasPlanillaRequestId) return;
+        if (enCola?.payload && notasAplicarPlanillaCache_(enCola.payload)) {
+            __notasPlanillaSaveVersion = Number(enCola.payload.save_version) || 0;
+            __notasPlanillaLoadedKey = cacheKey;
+            notasRenderColumnas_();
+            notasRenderGrid_();
+            notasSetHint_("Planilla con cambios pendientes: se muestran tus notas guardadas en este equipo.");
+            notasSyncPendientes_({ silent: true });
+        } else {
+            __notasPlanillaLoadedKey = null;
+            notasSetHint_("Hay notas pendientes que no pude abrir. No borres los datos del navegador.");
+        }
+        return;
+    }
 
     let planillaCargadaDesdeCache = false;
 
@@ -24093,7 +24120,8 @@ async function notasGuardarPlanilla_(){
     // 1) SIEMPRE guarda local primero
     await notasGuardarLocalSeguro_(payload, { pending: true });
 
-    notasAlertasLimpiarCache_();
+        const enviado = await notasIdbGet_(NOTAS_IDB_QUEUE, notasPayloadCacheKey_(payload));
+notasAlertasLimpiarCache_();
 
     // 2) Luego intenta sincronizar si hay internet
     if (!navigator.onLine) {
@@ -24126,6 +24154,12 @@ if (Number.isFinite(Number(data.save_version))) {
 }
 
     // 3) Si subió bien, marca como sincronizada
+    const vigente = await notasIdbGet_(NOTAS_IDB_QUEUE, notasPayloadCacheKey_(payload));
+    if (vigente && vigente.ts !== enviado?.ts) {
+        notasSetHint_("Guardado ✅ Hay cambios más nuevos pendientes por sincronizar.");
+        notasSyncPendientes_({ silent: true });
+        return;
+    }
     await notasGuardarLocalSeguro_(payload, { pending: false });
     await notasIdbDelete_(NOTAS_IDB_QUEUE, notasPayloadCacheKey_(payload));
 
@@ -24193,6 +24227,18 @@ btnNotasAgregarCognitivo?.addEventListener("click", () => {
 });
 
 btnNotasGuardar?.addEventListener("click", notasGuardarPlanilla_);
+
+function notasGuardarAlSalir_() {
+  notasFlushGuardadoPendiente_({
+    curso: notasCursoEl?.value,
+    asignatura: notasAsignaturaEl?.value,
+    periodo: notasPeriodoEl?.value || "1"
+  }).catch(e => console.warn("No se pudo guardar al salir:", e));
+}
+window.addEventListener("pagehide", notasGuardarAlSalir_);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) notasGuardarAlSalir_();
+});
 
 window.addEventListener("online", () => {
   notasSyncPendientes_({ silent: false });
@@ -33158,8 +33204,14 @@ let __hardRefreshRunning = false;
 async function hardRefreshPWA() {
   if (__hardRefreshRunning) return;
   __hardRefreshRunning = true;
-
   try {
+    const hayRed = await fetch(location.pathname + "?ping=" + Date.now(), { cache: "no-store" })
+      .then(r => r.ok, () => false);
+    if (!hayRed) {
+      __hardRefreshRunning = false;
+      try { hideRefreshSpin(); } catch {}
+      return;
+    }
     setStatus("warn", "Actualizando…", "Borrando caché y reiniciando la app.");
 
     // ✅ Marca que este reload viene de una actualización controlada
