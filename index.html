@@ -25797,7 +25797,7 @@ localStorage.setItem("user_cursos_permitidos", JSON.stringify(cursosPermitidosLo
     // ✅ si hay teléfono, lo guardamos inmediatamente (sin prompt)
     if (phone) {
       localStorage.setItem("disc_whatsapp_to", phone);
-      await gsSetWhatsAppTo_(profile.email, getDeviceId(), phone);
+      try { await gsSetWhatsAppTo_(profile.email, getDeviceId(), phone); } catch (e) { console.warn("No se pudo guardar el WhatsApp en el servidor:", e); }
     } else {
       // si no lo escribió, mantiene tu comportamiento actual (prompt/server/local)
       await ensureWhatsAppToOnLogin_(profile.email, getDeviceId());
