@@ -24200,7 +24200,6 @@ btnNotasStudentsBack?.addEventListener("click", async () => {
 
     // 2. Forzar sincronización del estado actual (por si hay inputs activos)
     // (esto asegura que lo que está en pantalla pase al modelo)
-    notasRefrescarDesdeUI_?.(); // <- si tienes una función así, si no, omítela
 
     // 3. Construir payload actualizado
     const payload = notasBuildSavePayload_();
@@ -27861,7 +27860,17 @@ async function prewarmCoursesAndStudents_() {
 }
 
 
-async function gsCoursesList() {
+// Ahorro: una sola petición de cursos cada 10 minutos
+let __coursesReq = null, __coursesReqAt = 0;
+function gsCoursesList() {
+  if (!__coursesReq || Date.now() - __coursesReqAt > 600000) {
+    __coursesReqAt = Date.now();
+    __coursesReq = gsCoursesListRemote_().catch(e => { __coursesReq = null; throw e; });
+  }
+  return __coursesReq;
+}
+
+async function gsCoursesListRemote_() {
   const res = await fetch(GS_WEBAPP_URL, {
     method: "POST",
     body: JSON.stringify({ action: "courses_list", key: GS_API_KEY })
