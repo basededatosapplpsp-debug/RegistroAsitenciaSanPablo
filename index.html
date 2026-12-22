@@ -10649,6 +10649,32 @@ let __faltasExpandedStudent = "";
 const GS_WEBAPP_URL = "https://dprxxhhkppqvvfrdnfgb.supabase.co/functions/v1/app-api";
 const GS_API_KEY = "deimerDh2191docentesRegistros2026appandoidios";
 
+// Si el almacenamiento del teléfono se llena, borra copias temporales y reintenta.
+// Las notas pendientes están en IndexedDB y no se tocan.
+const __setItemOriginal = Storage.prototype.setItem;
+Storage.prototype.setItem = function (clave, valor) {
+  try { return __setItemOriginal.call(this, clave, valor); }
+  catch (error) {
+    if (this !== window.localStorage) throw error;
+    const temporales = /cache|attendance_buttons_state|late_arrivals_token/i;
+    for (const incluirNotas of [false, true]) {
+      for (const k of Object.keys(this)) {
+        if (k === clave || !temporales.test(k)) continue;
+        if (k.startsWith("notas_planilla_cache")) {
+          if (!incluirNotas || String(this.getItem(k)).includes('"pending":true')) continue;
+        }
+        this.removeItem(k);
+      }
+      try { return __setItemOriginal.call(this, clave, valor); } catch {}
+    }
+    const mayores = Object.keys(this)
+      .map(k => [k, Math.round(String(this.getItem(k)).length / 1024)])
+      .sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([k, kb]) => `${k} (${kb} K)`).join(", ");
+    throw new Error("Almacenamiento lleno. Lo que más ocupa: " + (mayores || "datos de otra app del mismo sitio"));
+  }
+};
+
 // Sesión de administrador: guarda el token y lo envía al backend
 const __fetchOriginal = window.fetch.bind(window);
 window.fetch = async (input, opt) => {
