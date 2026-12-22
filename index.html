@@ -11396,6 +11396,7 @@ function lateStartPolling_(){
   if (__latePollTimer) return;
 
   __latePollTimer = setInterval(async () => {
+    if (document.hidden) return; // ahorro de egress: pestaña oculta
     if (__latePollingBusy) return;
 
     const p = loadProfile();
@@ -25358,7 +25359,7 @@ function syncAttendanceOnResume_() {
 
   if (
     __attendanceLastResumeSyncAt &&
-    (now - __attendanceLastResumeSyncAt) < 60000
+    (now - __attendanceLastResumeSyncAt) < 300000
   ) {
     return;
   }
@@ -27809,7 +27810,7 @@ async function gsCourseStudentsCached(course) {
 
 // ✅ Precarga TODOS los cursos + estudiantes para trabajar offline
 let __prewarmCoursesRunning = false;
-const PREWARM_MIN_INTERVAL_MS = 30 * 60 * 1000; // no repetir antes de 30 min
+const PREWARM_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000; // no repetir antes de 24 h
 
 async function prewarmCoursesAndStudents_() {
   if (__prewarmCoursesRunning) return;
@@ -27817,7 +27818,7 @@ async function prewarmCoursesAndStudents_() {
 
   // ✅ AHORRO DE CUOTA: si ya se precargó hace menos de 30 min, no repetir
   try {
-    const last = Number(sessionStorage.getItem("prewarmLastRun_v1") || 0);
+    const last = Number(localStorage.getItem("prewarmLastRun_v1") || 0);
     if (last && (Date.now() - last) < PREWARM_MIN_INTERVAL_MS) return;
   } catch (e) {}
 
@@ -27849,7 +27850,7 @@ async function prewarmCoursesAndStudents_() {
       }
     }
 
-        try { sessionStorage.setItem("prewarmLastRun_v1", String(Date.now())); } catch (e) {}
+        try { localStorage.setItem("prewarmLastRun_v1", String(Date.now())); } catch (e) {}
         
     console.log("✅ Preload offline completo terminado.");
   } catch (e) {
@@ -29070,6 +29071,7 @@ function discStartPolling_() {
   if (__discPollTimer) return;
 
   __discPollTimer = setInterval(async () => {
+    if (document.hidden) return; // ahorro de egress: pestaña oculta
     const p = loadProfile();
     const admin = isAdminMode();
 
@@ -29105,7 +29107,7 @@ function discStartPolling_() {
     } catch {
       // silencioso
     }
-  }, 60000);
+  }, 300000); // cada 5 min (antes 60 s)
 }
 
 
@@ -30013,6 +30015,7 @@ function piercStartPolling_() {
   if (__piercPollTimer) return;
 
   __piercPollTimer = setInterval(async () => {
+    if (document.hidden) return; // ahorro de egress: pestaña oculta
     const p = loadProfile();
     const admin = isAdminMode();
 
@@ -30048,7 +30051,7 @@ function piercStartPolling_() {
     } catch {
       // silencioso
     }
-  }, 60000);
+  }, 300000); // cada 5 min (antes 60 s)
 }
 
 function openPiercingModal() {
@@ -31274,6 +31277,7 @@ function uniStartPolling_() {
   if (__uniPollTimer) return;
 
   __uniPollTimer = setInterval(async () => {
+    if (document.hidden) return; // ahorro de egress: pestaña oculta
     const p = loadProfile();
     const admin = isAdminMode();
 
@@ -31309,7 +31313,7 @@ function uniStartPolling_() {
     } catch {
       // silencioso
     }
-  }, 60000);
+  }, 300000); // cada 5 min (antes 60 s)
 }
 
 
@@ -34069,8 +34073,7 @@ if (_p) {
   // ✅ FIX: si ya hay sesión guardada, inicializa cursos + estudiantes
   initAllModalCourses_();
 
-  // ✅ NUEVO: al restaurar sesión, sincroniza estado real de asistencia
-  syncAttendanceOnResume_();
+  
 } else {
   applySessionUI(null);
 }
@@ -34097,6 +34100,7 @@ function faltasStartPolling_() {
   if (window.__faltasPollTimer) return;
 
   window.__faltasPollTimer = setInterval(async () => {
+    if (document.hidden) return; // ahorro de egress: pestaña oculta
 
     // =====================================================
     // SOLO CONSULTAR SI FALTAS ESTÁ ABIERTO
@@ -34136,7 +34140,7 @@ function faltasStartPolling_() {
       // silencioso
     }
 
-  }, 60000); // cada 60 segundos
+  }, 300000); // cada 5 min (antes 60 s) // cada 60 segundos
 }
 
 
