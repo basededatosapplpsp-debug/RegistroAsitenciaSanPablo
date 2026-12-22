@@ -10649,6 +10649,37 @@ let __faltasExpandedStudent = "";
 const GS_WEBAPP_URL = "https://dprxxhhkppqvvfrdnfgb.supabase.co/functions/v1/app-api";
 const GS_API_KEY = "deimerDh2191docentesRegistros2026appandoidios";
 
+// Sesión de administrador: guarda el token y lo envía al backend
+const __fetchOriginal = window.fetch.bind(window);
+window.fetch = async (input, opt) => {
+  if (!String(input).startsWith(GS_WEBAPP_URL)) return __fetchOriginal(input, opt);
+  const token = localStorage.getItem("admin_token") || "";
+  let accion = "";
+  if (opt && typeof opt.body === "string") {
+    const b = JSON.parse(opt.body);
+    accion = b.action;
+    if (token) opt = { ...opt, body: JSON.stringify({ ...b, admin_token: token }) };
+  } else if (token) {
+    const u = new URL(String(input));
+    u.searchParams.set("admin_token", token);
+    input = u.toString();
+  }
+  const res = await __fetchOriginal(input, opt);
+  if (accion === "admin_check_pin") {
+    const d = await res.clone().json().catch(() => null);
+    if (d && d.token) localStorage.setItem("admin_token", d.token);
+  } else if (res.status === 401 && isAdminMode()) {
+    const d = await res.clone().json().catch(() => null);
+    if (d && d.error === "admin_required") {
+      localStorage.removeItem("admin_token");
+      setAdminMode(false);
+      alert("La sesión de administrador venció. Ingresa el PIN otra vez.");
+      location.reload();
+    }
+  }
+  return res;
+};
+
 // ======= UI =======
 const $ = (id) => document.getElementById(id);
 
